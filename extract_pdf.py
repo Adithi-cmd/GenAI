@@ -1,39 +1,50 @@
-from PyPDF2 import PdfReader
 from openai import OpenAI
+from dotenv import load_dotenv
+import os
+from PyPDF2 import PdfReader
 
-# 1️⃣ OpenAI client with your secret key
-client = OpenAI(api_key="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")  # <-- your real secret key
+# Load environment variables from .env
+load_dotenv()
+api_key = os.getenv("OPENAI_API_KEY")
+client = OpenAI(api_key=api_key)
 
-# 2️⃣ Extract PDF text
-pdf_path = "sample_pdf.pdf"
+# Load PDF
+pdf_path = "your_pdf_file.pdf"  # Replace with your PDF file path
 reader = PdfReader(pdf_path)
-text = ""
+
+# Extract text from PDF pages
+pdf_text = ""
 for page in reader.pages:
-    text += page.extract_text() + "\n"
+    pdf_text += page.extract_text() + "\n"
 
-# 3️⃣ Chunk the text
-chunk_size = 500  # characters
-chunks = [text[i:i+chunk_size] for i in range(0, len(text), chunk_size)]
+# Split PDF into chunks (optional, can adjust size)
+chunk_size = 1000  # characters
+chunks = [pdf_text[i:i + chunk_size] for i in range(0, len(pdf_text), chunk_size)]
 
-# 4️⃣ Keyword search
-keyword = input("Enter a word to search in the PDF: ").strip()
-found = False
-for i, c in enumerate(chunks):
-    if keyword.lower() in c.lower():
-        print(f"\nFound in Chunk {i+1}:\n{c}\n")
-        found = True
-if not found:
+# Ask the user for a question
+question = input("Enter your question for the PDF: ").strip()
+
+# Search for question keyword in chunks
+found_chunks = []
+for idx, chunk in enumerate(chunks, start=1):
+    if question.lower() in chunk.lower():
+        found_chunks.append((idx, chunk))
+
+if found_chunks:
+    for idx, chunk in found_chunks:
+        print(f"\nFound in Chunk {idx}:\n{chunk}")
+else:
     print("No match found in any chunk.")
 
-# 5️⃣ Ask AI a question
-question = "Summarize the PDF"
-context = " ".join(chunks[:3])  # use first 3 chunks as context
-prompt = f"Use this text to answer:\n\n{context}\n\nQuestion: {question}\nAnswer:"
+# Send the question + PDF text to OpenAI
+prompt = f"Here is the PDF text:\n{pdf_text}\n\nAnswer the following question: {question}"
 
-response = client.chat.completions.create(
-    model="gpt-4o",
-    messages=[{"role": "user", "content": prompt}]
-)
-
-print("\n--- AI Answer ---")
-print(response.choices[0].message.content)
+try:
+    response = client.chat.completions.create(
+        model="gpt-4o",
+        messages=[{"role": "user", "content": prompt}]
+    )
+    answer = response.choices[0].message.content
+    print("\nAI Answer:\n", answer)
+except Exception as e:
+    print("Error calling OpenAI API:", e)
